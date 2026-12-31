@@ -30,7 +30,8 @@ Run it locally (below) or deploy your own copy. With `DEMO_LOGIN=true`, the sign
 - **Auth:** scrypt password hashes, signed JWT in an HttpOnly SameSite=Lax cookie, users reloaded on every request (a turned-off account is out at once), same response time for unknown email and wrong password, sign-in rate limit.
 - **Hardening:** Helmet with a strict Content Security Policy, 200 kB body limit, server errors never send SQL or stack traces to the browser, spreadsheet export neutralises formula injection.
 - **Migrations** live in `drizzle/` and run automatically on start.
-- **Tests:** 37 unit tests for tax, ledger, aging, closing and print contracts, plus 10 API tests that run against a real MySQL (`pnpm test:db`): sign-in, staff accounts, demo read-only, racing sales, duplicate lines, invoice numbers, returns and cancels.
+- **Interface:** light and dark mode (follows the system setting, with a switch in the header), page and chart animations, skeleton loaders while data loads, and a bottom navigation bar on phones. Animations turn off when the device asks for reduced motion, and printed invoices always stay light.
+- **Tests:** 42 unit tests for tax, ledger, aging, closing and print contracts, plus 10 API tests that run against a real MySQL (`pnpm test:db`): sign-in, staff accounts, demo read-only, racing sales, duplicate lines, invoice numbers, returns and cancels.
 
 ## Screens
 
@@ -39,8 +40,11 @@ Run it locally (below) or deploy your own copy. With `DEMO_LOGIN=true`, the sign
 | ![Sales](./screenshots/02-sales-invoice-pos.jpg) | ![Inventory](./screenshots/05-inventory-control.jpg) |
 | ![Customer due](./screenshots/08-customer-due-aging.jpg) | ![Daily closing](./screenshots/09-daily-closing-reconciliation.jpg) |
 | ![Reports](./screenshots/11-reports-analytics.jpg) | ![Settings](./screenshots/12-shop-settings-branding.jpg) |
+| ![Dark mode](./screenshots/14-overview-dark.jpg) | ![Phone, dark mode](./screenshots/15-mobile-overview-dark.jpg) |
 
-More in [`screenshots/`](./screenshots), including the sign-in page and the phone layout. They were captured from the running app with headless Chromium, logged in as the demo account.
+![Overview animation](./screenshots/overview-animation.gif)
+
+More in [`screenshots/`](./screenshots), including the sign-in page and the phone layout in light mode. They were captured from the running app with headless Chromium, logged in as the demo account.
 
 ## Architecture
 

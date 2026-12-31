@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { useTheme } from "@/contexts/ThemeContext";
 import { LoginScreen } from "@/components/LoginScreen";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -12,6 +13,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
+  Sun,
   Package,
   ReceiptText,
   Settings2,
@@ -153,6 +156,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const { loading, user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { data: shopSettings } = trpc.settings.get.useQuery(undefined, {
@@ -160,8 +164,21 @@ export default function DashboardLayout({
   });
   if (loading)
     return (
-      <div className="min-h-screen grid place-items-center bg-[#f7f9fc] text-slate-500">
-        Loading workspace…
+      <div
+        className="min-h-screen bg-[#f7f9fc] lg:pl-[264px]"
+        aria-busy="true"
+        aria-label="Loading workspace"
+      >
+        <div className="fixed inset-y-0 left-0 hidden w-[264px] bg-[#10243f] lg:block" />
+        <div className="space-y-6 px-4 py-8 sm:px-8 lg:px-10">
+          <div className="skeleton h-8 w-56" />
+          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+            {[0, 1, 2, 3].map(i => (
+              <div key={i} className="skeleton h-32" />
+            ))}
+          </div>
+          <div className="skeleton h-72" />
+        </div>
       </div>
     );
   if (!user) return <LoginScreen />;
@@ -219,19 +236,20 @@ export default function DashboardLayout({
                 >
                   <span
                     className={cn(
-                      "group flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+                      "nav-item group relative flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium",
                       active
-                        ? "bg-white text-[#10243f] shadow-lg shadow-slate-950/10"
+                        ? "nav-active bg-white text-[#10243f] shadow-lg shadow-slate-950/10"
                         : "text-slate-300 hover:bg-white/10 hover:text-white"
                     )}
                   >
                     <item.icon
                       size={17}
-                      className={
+                      className={cn(
+                        "nav-icon",
                         active
                           ? "text-[#ef8354]"
                           : "text-slate-500 group-hover:text-[#ef8354]"
-                      }
+                      )}
                     />
                     <span>{item.label}</span>
                     {active && (
@@ -286,13 +304,31 @@ export default function DashboardLayout({
               <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-400">
                 Operations center
               </p>
-              <p className="mt-1 text-sm font-semibold text-[#10243f]">
+              <p
+                key={location}
+                className="page-enter mt-1 text-sm font-semibold text-[#10243f]"
+              >
                 {navigation.find(item => item.path === location)?.label ||
                   "Overview"}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {toggleTheme && (
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={
+                  theme === "dark"
+                    ? "Switch to light mode"
+                    : "Switch to dark mode"
+                }
+                title={theme === "dark" ? "Light mode" : "Dark mode"}
+                className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:text-[#ef8354]"
+              >
+                {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+              </button>
+            )}
             <div className="hidden rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500 sm:block">
               {new Date().toLocaleDateString("en-GB", {
                 weekday: "short",
@@ -306,7 +342,7 @@ export default function DashboardLayout({
             </div>
           </div>
         </header>
-        <div className="px-4 py-6 sm:px-8 lg:px-10">
+        <div className="px-4 pb-28 pt-6 sm:px-8 lg:px-10 lg:pb-6">
           {role === "viewer" && (
             <div
               role="status"
@@ -317,12 +353,55 @@ export default function DashboardLayout({
               and the data is sample data.
             </div>
           )}
-          {children}
+          <div key={location} className="page-enter">
+            {children}
+          </div>
           <footer className="mt-10 border-t border-slate-200 py-5 text-center text-[11px] text-slate-400 print:mt-6 print:block">
             {shopSettings?.copyrightFooter || "Car Parts Inventory Ledger"}
           </footer>
         </div>
       </main>
+      <nav
+        aria-label="Quick navigation"
+        className="fixed inset-x-3 bottom-3 z-30 flex rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-[0_12px_40px_-12px_rgba(16,36,63,.35)] backdrop-blur-xl lg:hidden print:hidden"
+      >
+        {mobileNav
+          .filter(item => item.roles.includes(role))
+          .map(item => {
+            const active = location === item.path;
+            return (
+              <Link key={item.path} href={item.path} className="flex-1">
+                <span
+                  className={cn(
+                    "flex cursor-pointer flex-col items-center gap-1 rounded-xl py-1.5 text-[10px] font-semibold transition",
+                    active ? "bg-orange-50 text-[#d85f32]" : "text-slate-500"
+                  )}
+                >
+                  <item.icon size={18} />
+                  {item.short}
+                </span>
+              </Link>
+            );
+          })}
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          className="flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[10px] font-semibold text-slate-500"
+        >
+          <Menu size={18} />
+          <span className="text-[10px]">More</span>
+        </button>
+      </nav>
     </div>
   );
 }
+
+const mobileNav = [
+  { path: "/", short: "Home", icon: LayoutDashboard },
+  { path: "/sales", short: "Sales", icon: ShoppingCart },
+  { path: "/inventory", short: "Stock", icon: Boxes },
+  { path: "/reports", short: "Reports", icon: BarChart3 },
+].map(item => ({
+  ...item,
+  roles: navigation.find(nav => nav.path === item.path)?.roles ?? [],
+}));

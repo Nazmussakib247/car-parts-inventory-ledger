@@ -63,6 +63,192 @@ const dateLabel = (value: unknown) =>
     : "—";
 const today = new Date().toISOString().slice(0, 10);
 
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+/** Counts from the previous value up to `target`, easing out. */
+function useCountUp(target: number, duration = 900) {
+  const [value, setValue] = useState(prefersReducedMotion() ? target : 0);
+  useEffect(() => {
+    if (prefersReducedMotion()) {
+      setValue(target);
+      return;
+    }
+    let frame = 0;
+    let start: number | null = null;
+    let from = 0;
+    setValue(current => {
+      from = current;
+      return current;
+    });
+    const step = (time: number) => {
+      if (start === null) start = time;
+      const progress = Math.min((time - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setValue(from + (target - from) * eased);
+      if (progress < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target, duration]);
+  return value;
+}
+
+function CountUpMoney({ value }: { value: unknown }) {
+  const shown = useCountUp(Number(value || 0));
+  return <>{money(Math.round(shown))}</>;
+}
+
+function Skeleton({
+  className = "",
+  style,
+}: {
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <div aria-hidden="true" className={`skeleton ${className}`} style={style} />
+  );
+}
+
+function SkeletonRows({
+  columns,
+  rows = 4,
+}: {
+  columns: number;
+  rows?: number;
+}) {
+  return (
+    <>
+      {Array.from({ length: rows }, (_, row) => (
+        <tr key={row} aria-hidden="true">
+          {Array.from({ length: columns }, (_, col) => (
+            <td key={col} className="px-6 py-4">
+              <Skeleton className={col === 0 ? "h-4 w-40" : "h-4 w-20"} />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+/** Change from yesterday to today, as a percentage, or null without a base. */
+function dayOverDay(series: { value: number }[]) {
+  if (series.length < 2) return null;
+  const today = series[series.length - 1].value;
+  const yesterday = series[series.length - 2].value;
+  if (!yesterday) return null;
+  return Math.round(((today - yesterday) / yesterday) * 100);
+}
+
+function TrendBadge({ change }: { change: number | null }) {
+  if (change === null) return null;
+  const up = change >= 0;
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold ${up ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}
+      title="Compared with yesterday"
+    >
+      {up ? <ArrowUpRight size={11} /> : <ArrowDownRight size={11} />}
+      {Math.abs(change)}%
+    </span>
+  );
+}
+
+function Sparkline({ values, color }: { values: number[]; color: string }) {
+  if (values.length < 2 || !values.some(Boolean)) return null;
+  const max = Math.max(...values) || 1;
+  const points = values
+    .map((v, i) => `${(i / (values.length - 1)) * 100},${30 - (v / max) * 26}`)
+    .join(" ");
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 100 32"
+      preserveAspectRatio="none"
+      className="spark h-8 w-20"
+    >
+      <polyline
+        points={points}
+        fill="none"
+        stroke={color}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+type TipPayload = {
+  name?: string | number;
+  value?: unknown;
+  color?: string;
+  payload?: { fill?: string; color?: string };
+};
+
+function ChartTooltip({
+  active,
+  payload,
+  label,
+  labelFormatter,
+  valueFormatter = v => money(v),
+}: {
+  active?: boolean;
+  payload?: TipPayload[];
+  label?: unknown;
+  labelFormatter?: (label: unknown) => string;
+  valueFormatter?: (value: unknown) => string;
+}) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="chart-tip rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-xl">
+      {label !== undefined && labelFormatter && (
+        <p className="mb-1.5 font-semibold text-[#10243f]">
+          {labelFormatter(label)}
+        </p>
+      )}
+      {payload.map(item => (
+        <p
+          key={String(item.name)}
+          className="flex items-center justify-between gap-4 text-slate-500"
+        >
+          <span className="flex items-center gap-1.5">
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{
+                background:
+                  item.payload?.color ?? item.color ?? item.payload?.fill,
+              }}
+            />
+            {item.name}
+          </span>
+          <span className="font-semibold text-[#10243f]">
+            {valueFormatter(item.value)}
+          </span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function ChartSkeleton() {
+  return (
+    <div
+      className="flex h-full items-end gap-3 px-2 pb-6"
+      role="status"
+      aria-label="Loading chart"
+    >
+      {[45, 70, 35, 85, 55, 65, 40].map((h, i) => (
+        <Skeleton key={i} className="flex-1" style={{ height: `${h}%` }} />
+      ))}
+    </div>
+  );
+}
+
 function SectionHeading({
   eyebrow,
   title,
@@ -77,7 +263,8 @@ function SectionHeading({
   return (
     <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#ef8354]">
+        <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#ef8354]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#ef8354] pulse-dot" />
           {eyebrow}
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-[#10243f]">
@@ -132,10 +319,40 @@ function Card({
 }
 function Empty({ title, copy }: { title: string; copy: string }) {
   return (
-    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-6 py-14 text-center">
-      <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-[#ef8354] shadow-sm">
-        <Package size={21} />
-      </div>
+    <div className="pop-in rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-6 py-12 text-center">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 120 80"
+        className="mx-auto h-20 w-28"
+        fill="none"
+      >
+        <ellipse cx="60" cy="72" rx="42" ry="5" fill="#ef8354" opacity=".12" />
+        <rect
+          x="26"
+          y="26"
+          width="68"
+          height="40"
+          rx="6"
+          fill="#fff2ec"
+          stroke="#ef8354"
+          strokeWidth="2"
+        />
+        <path d="M26 36h68" stroke="#ef8354" strokeWidth="2" opacity=".5" />
+        <path
+          d="M48 26l6-14h12l6 14"
+          stroke="#ef8354"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <circle cx="60" cy="50" r="6" stroke="#ef8354" strokeWidth="2" />
+        <path
+          d="M60 46v8M56 50h8"
+          stroke="#ef8354"
+          strokeWidth="2"
+          strokeLinecap="round"
+          opacity=".7"
+        />
+      </svg>
       <h3 className="mt-4 text-sm font-semibold text-[#10243f]">{title}</h3>
       <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500">
         {copy}
@@ -163,6 +380,142 @@ function greeting() {
   if (hour < 12) return "Good morning";
   if (hour < 17) return "Good afternoon";
   return "Good evening";
+}
+
+function InventoryDonut({
+  healthy,
+  lowStock,
+  outOfStock,
+}: {
+  healthy: number;
+  lowStock: number;
+  outOfStock: number;
+}) {
+  const parts = [
+    { name: "Healthy", value: healthy, color: "#34d399" },
+    { name: "Low stock", value: lowStock, color: "#f59e0b" },
+    { name: "Out of stock", value: outOfStock, color: "#f43f5e" },
+  ];
+  const total = healthy + lowStock + outOfStock;
+  const shownTotal = useCountUp(total, 700);
+  if (!total)
+    return (
+      <div className="grid h-full place-items-center text-sm text-slate-400">
+        No products in the catalog yet.
+      </div>
+    );
+  return (
+    <div
+      className="flex h-full flex-col"
+      role="img"
+      aria-label={`Inventory status chart: ${healthy} healthy, ${lowStock} low stock, ${outOfStock} out of stock products.`}
+    >
+      <div className="relative min-h-0 flex-1">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={[{ value: 1 }]}
+              dataKey="value"
+              innerRadius="68%"
+              outerRadius="92%"
+              fill="#eef2f7"
+              stroke="none"
+              isAnimationActive={false}
+            />
+            <Pie
+              data={parts
+                .filter(part => part.value > 0)
+                .map(part => ({ ...part, fill: part.color }))}
+              dataKey="value"
+              nameKey="name"
+              innerRadius="68%"
+              outerRadius="92%"
+              startAngle={90}
+              endAngle={-270}
+              paddingAngle={parts.filter(p => p.value > 0).length > 1 ? 3 : 0}
+              cornerRadius={6}
+              stroke="none"
+              animationDuration={1000}
+              animationEasing="ease-out"
+            >
+              {parts
+                .filter(part => part.value > 0)
+                .map(part => (
+                  <Cell key={part.name} fill={part.color} />
+                ))}
+            </Pie>
+            <Tooltip
+              content={<ChartTooltip valueFormatter={v => `${v} products`} />}
+            />
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="pointer-events-none absolute inset-0 grid place-items-center">
+          <div className="text-center">
+            <p className="text-3xl font-semibold tracking-tight text-[#10243f]">
+              {Math.round(shownTotal)}
+            </p>
+            <p className="text-[11px] uppercase tracking-[0.14em] text-slate-400">
+              products
+            </p>
+          </div>
+        </div>
+      </div>
+      <ul className="mt-3 grid grid-cols-3 gap-2 text-center">
+        {parts.map(part => (
+          <li key={part.name} className="rounded-xl bg-slate-50 px-2 py-2">
+            <p className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ background: part.color }}
+              />
+              {part.name}
+            </p>
+            <p className="mt-0.5 text-sm font-semibold text-[#10243f]">
+              {part.value}
+              <span className="ml-1 text-[11px] font-normal text-slate-400">
+                {Math.round((part.value / total) * 100)}%
+              </span>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function CollectionRate({
+  days,
+}: {
+  days: { sales: number | string; collections: number | string }[];
+}) {
+  const sales = days.reduce((sum, d) => sum + Number(d.sales), 0);
+  const collected = days.reduce((sum, d) => sum + Number(d.collections), 0);
+  const rate = sales ? Math.min(100, Math.round((collected / sales) * 100)) : 0;
+  const shown = useCountUp(rate, 900);
+  if (!sales) return null;
+  return (
+    <div className="border-t border-slate-100 px-6 py-5">
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-medium text-slate-500">
+            Collection rate · last 7 days
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            {money(collected)} collected of {money(sales)} invoiced
+          </p>
+        </div>
+        <p className="text-2xl font-semibold text-[#10243f]">
+          {Math.round(shown)}%
+        </p>
+      </div>
+      <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-100">
+        <div
+          className="bar-grow h-full rounded-full bg-gradient-to-r from-[#ef8354] to-emerald-400"
+          style={{ width: `${rate}%` }}
+        />
+      </div>
+    </div>
+  );
 }
 
 function Overview() {
@@ -194,34 +547,46 @@ function Overview() {
     );
   const stats = [
     {
+      key: "sales" as const,
       label: "Today’s sales",
       value: money(data?.sales),
+      raw: data?.sales,
       change: "Revenue posted",
       icon: ShoppingCart,
       tone: "orange",
     },
     {
+      key: "collections" as const,
       label: "Collections",
       value: money(data?.collections),
+      raw: data?.collections,
       change: "Cash & digital",
       icon: TrendingUp,
       tone: "green",
     },
     {
+      key: null,
       label: "Customer due",
       value: money(data?.customerDue),
+      raw: data?.customerDue,
       change: "Outstanding",
       icon: ArrowDownRight,
       tone: "rose",
     },
     {
+      key: null,
       label: "Stock value",
       value: money(data?.stockValue),
+      raw: data?.stockValue,
       change: "At purchase cost",
       icon: Boxes,
       tone: "blue",
     },
   ];
+  // The 7-day series always ends today, so it gives today vs yesterday.
+  const { data: week } = trpc.dashboard.analytics.useQuery({ days: 7 });
+  const series = (key: "sales" | "collections") =>
+    (week?.dailySales ?? []).map(day => Number(day[key]));
   return (
     <>
       <SectionHeading
@@ -251,23 +616,54 @@ function Overview() {
           </div>
         }
       />
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className="stagger grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {stats.map(stat => (
-          <Card key={stat.label} className="p-4 sm:p-5">
-            <div className="flex items-start justify-between">
+          <Card
+            key={stat.label}
+            className="lift relative overflow-hidden p-4 sm:p-5"
+          >
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-60 blur-2xl ${stat.tone === "orange" ? "bg-orange-100" : stat.tone === "green" ? "bg-emerald-100" : stat.tone === "rose" ? "bg-rose-100" : "bg-blue-100"}`}
+            />
+            <div className="relative flex items-start justify-between">
               <div
-                className={`grid h-10 w-10 place-items-center rounded-xl ${stat.tone === "orange" ? "bg-orange-50 text-[#ef8354]" : stat.tone === "green" ? "bg-emerald-50 text-emerald-600" : stat.tone === "rose" ? "bg-rose-50 text-rose-600" : "bg-blue-50 text-blue-600"}`}
+                className={`stat-icon grid h-10 w-10 place-items-center rounded-xl ${stat.tone === "orange" ? "bg-orange-50 text-[#ef8354]" : stat.tone === "green" ? "bg-emerald-50 text-emerald-600" : stat.tone === "rose" ? "bg-rose-50 text-rose-600" : "bg-blue-50 text-blue-600"}`}
               >
                 <stat.icon size={19} />
               </div>
+              {stat.key && (
+                <Sparkline
+                  values={series(stat.key)}
+                  color={stat.key === "sales" ? "#ef8354" : "#10b981"}
+                />
+              )}
             </div>
-            <p className="mt-4 text-xs font-medium text-slate-500 sm:mt-6">
+            <p className="relative mt-4 text-xs font-medium text-slate-500 sm:mt-6">
               {stat.label}
             </p>
             <p className="mt-1 text-xl font-semibold tracking-tight text-[#10243f] sm:text-2xl">
-              {isLoading ? "—" : stat.value}
+              {isLoading ? (
+                <Skeleton className="mt-1 h-7 w-24" />
+              ) : (
+                <CountUpMoney value={stat.raw} />
+              )}
             </p>
-            <p className="mt-2 text-xs text-slate-400">{stat.change}</p>
+            <div className="relative mt-2 flex flex-wrap items-center gap-2">
+              {stat.key && (
+                <TrendBadge
+                  change={dayOverDay(
+                    series(stat.key).map(value => ({ value }))
+                  )}
+                />
+              )}
+              <p className="text-xs text-slate-400">
+                {stat.key &&
+                dayOverDay(series(stat.key).map(value => ({ value }))) !== null
+                  ? "vs yesterday"
+                  : stat.change}
+              </p>
+            </div>
           </Card>
         ))}
       </div>
@@ -297,11 +693,9 @@ function Overview() {
               <BarChart3 size={18} className="text-[#ef8354]" />
             </div>
           </div>
-          <div className="mt-5 h-[250px]">
+          <div className="mt-5 h-[290px]">
             {analyticsLoading ? (
-              <div className="grid h-full place-items-center text-sm text-slate-400">
-                Loading sales chart…
-              </div>
+              <ChartSkeleton />
             ) : analyticsError ? (
               <div className="grid h-full place-items-center text-sm text-rose-500">
                 Sales analytics unavailable.
@@ -319,8 +713,20 @@ function Overview() {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={analytics.dailySales}
-                    margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+                    margin={{ top: 8, right: 8, left: 6, bottom: 0 }}
                   >
+                    <defs>
+                      <linearGradient
+                        id="salesFill"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop offset="0%" stopColor="#f59a6f" />
+                        <stop offset="100%" stopColor="#e8743f" />
+                      </linearGradient>
+                    </defs>
                     <CartesianGrid
                       strokeDasharray="3 3"
                       stroke="#e2e8f0"
@@ -341,26 +747,40 @@ function Overview() {
                       tick={{ fontSize: 11, fill: "#94a3b8" }}
                       axisLine={false}
                       tickLine={false}
+                      width={52}
                       tickFormatter={value =>
-                        `৳${Number(value).toLocaleString("en-BD")}`
+                        Number(value) >= 1000
+                          ? `৳${Number(value) / 1000}k`
+                          : `৳${value}`
                       }
                     />
                     <Tooltip
-                      formatter={(value, name) => [money(value), String(name)]}
-                      labelFormatter={value => dateLabel(value)}
+                      cursor={{ fill: "rgba(239,131,84,.08)", radius: 8 }}
+                      content={
+                        <ChartTooltip
+                          labelFormatter={value => dateLabel(value)}
+                        />
+                      }
                     />
                     <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
                     <Bar
                       dataKey="sales"
                       name="Sales"
-                      fill="#ef8354"
-                      radius={[5, 5, 0, 0]}
+                      fill="url(#salesFill)"
+                      radius={[6, 6, 0, 0]}
+                      maxBarSize={34}
+                      animationDuration={900}
+                      animationEasing="ease-out"
                     />
                     <Bar
                       dataKey="collections"
                       name="Collections"
                       fill="#34d399"
-                      radius={[5, 5, 0, 0]}
+                      radius={[6, 6, 0, 0]}
+                      maxBarSize={34}
+                      animationBegin={150}
+                      animationDuration={900}
+                      animationEasing="ease-out"
                     />
                   </BarChart>
                 </ResponsiveContainer>
@@ -380,53 +800,25 @@ function Overview() {
             </div>
             <Boxes size={18} className="text-blue-500" />
           </div>
-          <div className="mt-2 h-[250px]">
+          <div className="mt-4 h-[290px]">
             {analyticsLoading ? (
-              <div className="grid h-full place-items-center text-sm text-slate-400">
-                Loading inventory chart…
+              <div
+                className="grid h-full place-items-center"
+                role="status"
+                aria-label="Loading chart"
+              >
+                <Skeleton className="h-44 w-44 rounded-full" />
               </div>
             ) : analyticsError ? (
               <div className="grid h-full place-items-center text-sm text-rose-500">
                 Inventory analytics unavailable.
               </div>
             ) : (
-              <div
-                className="h-full"
-                role="img"
-                aria-label={`Inventory status chart: ${analytics?.inventoryStatus.healthy || 0} healthy, ${analytics?.inventoryStatus.lowStock || 0} low stock, ${analytics?.inventoryStatus.outOfStock || 0} out of stock products.`}
-              >
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={[
-                        {
-                          name: "Healthy",
-                          value: analytics?.inventoryStatus.healthy || 0,
-                        },
-                        {
-                          name: "Low stock",
-                          value: analytics?.inventoryStatus.lowStock || 0,
-                        },
-                        {
-                          name: "Out of stock",
-                          value: analytics?.inventoryStatus.outOfStock || 0,
-                        },
-                      ]}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={58}
-                      outerRadius={88}
-                      paddingAngle={4}
-                    >
-                      <Cell fill="#34d399" />
-                      <Cell fill="#f59e0b" />
-                      <Cell fill="#f43f5e" />
-                    </Pie>
-                    <Tooltip formatter={value => [String(value), "Products"]} />
-                    <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
+              <InventoryDonut
+                healthy={analytics?.inventoryStatus.healthy || 0}
+                lowStock={analytics?.inventoryStatus.lowStock || 0}
+                outOfStock={analytics?.inventoryStatus.outOfStock || 0}
+              />
             )}
           </div>
         </Card>
@@ -444,14 +836,14 @@ function Overview() {
             </div>
             <BarChart3 size={19} className="text-slate-300" />
           </div>
-          <div className="grid gap-4 p-6 sm:grid-cols-3">
+          <div className="stagger stat-grid grid gap-4 p-6 sm:grid-cols-3">
             <div className="rounded-2xl bg-[#10243f] p-5 text-white">
               <p className="text-xs text-slate-400">Gross profit</p>
               <p className="mt-3 text-2xl font-semibold">
                 {money(data?.grossProfit)}
               </p>
               <div className="mt-4 flex items-center gap-1 text-xs text-emerald-300">
-                <ArrowUpRight size={13} /> Based on posted sales
+                <ArrowUpRight size={13} /> From today's posted sales
               </div>
             </div>
             <div className="rounded-2xl bg-slate-50 p-5">
@@ -473,6 +865,7 @@ function Overview() {
               </p>
             </div>
           </div>
+          <CollectionRate days={week?.dailySales ?? []} />
         </Card>
         <Card>
           <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
@@ -533,7 +926,10 @@ function Overview() {
         </div>
         <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-5">
           {data?.topProducts?.map((item, index) => (
-            <div key={item.productId} className="rounded-xl bg-slate-50 p-4">
+            <div
+              key={item.productId}
+              className="lift rounded-xl bg-slate-50 p-4"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[#ef8354]">
                   0{index + 1}
@@ -543,7 +939,17 @@ function Overview() {
               <p className="mt-4 text-lg font-semibold text-[#10243f]">
                 {item.quantity}
               </p>
-              <p className="mt-1 text-[10px] text-slate-500">{item.name}</p>
+              <p className="mt-1 truncate text-[11px] text-slate-500">
+                {item.name}
+              </p>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="bar-grow h-full rounded-full bg-[#ef8354]"
+                  style={{
+                    width: `${Math.round((Number(item.quantity) / Math.max(1, Number(data.topProducts[0]?.quantity))) * 100)}%`,
+                  }}
+                />
+              </div>
             </div>
           ))}
         </div>
@@ -814,14 +1220,7 @@ function ProductPage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="px-6 py-12 text-center text-slate-400"
-                  >
-                    Loading catalog…
-                  </td>
-                </tr>
+                <SkeletonRows columns={6} />
               ) : visibleProducts.length ? (
                 visibleProducts.map(product => (
                   <tr key={product.id} className="hover:bg-slate-50/70">
@@ -1356,7 +1755,7 @@ function InventoryPage() {
         copy="See every item, current quantity, threshold, and sell value in one clean stock ledger."
         action={<ExportActions onExcel={exportCsv} />}
       />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="stagger stat-grid grid gap-4 sm:grid-cols-3">
         <Card className="p-5">
           <p className="text-xs text-slate-500">Catalog items</p>
           <p className="mt-2 text-3xl font-semibold">{data.length}</p>
@@ -2334,7 +2733,7 @@ function LedgerPage() {
           </div>
         </div>
       </Card>
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div className="stagger stat-grid mb-6 grid gap-4 sm:grid-cols-3">
         <Card className="p-5">
           <p className="text-xs text-slate-500">Debit</p>
           <p className="mt-2 text-2xl font-semibold">{money(totals.debit)}</p>
@@ -2780,7 +3179,7 @@ function ReportsPage() {
           </div>
         </div>
       </Card>
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div className="stagger stat-grid mb-6 grid gap-4 sm:grid-cols-3">
         <Card className="p-5">
           <p className="text-xs text-slate-500">Invoices</p>
           <p className="mt-2 text-2xl font-semibold">
@@ -3539,9 +3938,12 @@ function RemindersPage() {
                 </div>
               ))}
               {!reminders.length && (
-                <p className="p-6 text-sm text-slate-400">
-                  No reminders recorded yet.
-                </p>
+                <div className="p-5">
+                  <Empty
+                    title="No reminders sent yet"
+                    copy="Reminders you copy or send to customers with a due will be listed here."
+                  />
+                </div>
               )}
             </div>
           </Card>
@@ -3614,7 +4016,7 @@ function CustomerDuePage() {
           </div>
         }
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="stagger stat-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Card className="p-5">
           <p className="text-xs text-slate-500">Total visible due</p>
           <p className="mt-2 text-2xl font-semibold text-rose-600">
@@ -3674,11 +4076,7 @@ function CustomerDuePage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
-                <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-400">
-                    Loading customer balances…
-                  </td>
-                </tr>
+                <SkeletonRows columns={6} />
               ) : error ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-rose-500">
@@ -3856,7 +4254,7 @@ function DailyClosingPage() {
         </Card>
       ) : (
         <div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="stagger stat-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <Card className="p-5">
               <p className="text-xs text-slate-500">Gross sales</p>
               <p className="mt-2 text-2xl font-semibold">
@@ -4056,9 +4454,12 @@ function DailyClosingPage() {
                 </tbody>
               </table>
               {!history.length && (
-                <p className="p-6 text-sm text-slate-400">
-                  No daily closings have been saved yet.
-                </p>
+                <div className="p-5">
+                  <Empty
+                    title="No day closed yet"
+                    copy="Save a closing at the end of the day and it will appear here for later checks."
+                  />
+                </div>
               )}
             </div>
           </Card>

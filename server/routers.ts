@@ -45,7 +45,14 @@ import {
 } from "./quickSale";
 import { calculateTaxTotals } from "./taxMath";
 import { normalizeBarcode } from "./barcode";
-import { DEMO_SEED_ENTITY_GROUPS } from "./demoSeed";
+import {
+  DEMO_EXTRA_CUSTOMERS,
+  DEMO_EXTRA_PRODUCTS,
+  DEMO_EXTRA_SALES,
+  DEMO_SEED_ENTITY_GROUPS,
+  demoSaleDate,
+  demoSaleTotals,
+} from "./demoSeed";
 import { protectedProcedure, router } from "./_core/trpc";
 
 const roleProcedure = (allowed: readonly string[]) =>
@@ -1005,6 +1012,191 @@ export const appRouter = router({
               notes: "Demo collection",
               createdBy: ctx.user.id,
             });
+
+            // A wider catalog and a week of sales, so the demo charts and
+            // tables are not almost empty.
+            const productIds = new Map<string, number>();
+            for (const item of DEMO_EXTRA_PRODUCTS) {
+              const cat = await ensureCategory(item.category);
+              const [created] = await tx
+                .insert(products)
+                .values({
+                  sku: item.sku,
+                  barcode: item.barcode,
+                  name: item.name,
+                  partNumber: item.partNumber,
+                  categoryId: cat.id,
+                  brandId: brand.id,
+                  vehicleCompatibility: item.compatibility,
+                  purchasePrice: item.purchasePrice.toFixed(2),
+                  sellingPrice: item.sellingPrice.toFixed(2),
+                  wholesalePrice: (item.sellingPrice * 0.92).toFixed(2),
+                  minStock: item.minStock,
+                  stockQty: item.purchased,
+                  rackLocation: item.rack,
+                  unit: item.unit,
+                  warranty: item.warranty,
+                })
+                .$returningId();
+              productIds.set(item.sku, created.id);
+            }
+            const restocked = DEMO_EXTRA_PRODUCTS.filter(p => p.purchased > 0);
+            const billTotal = restocked.reduce(
+              (sum, p) => sum + p.purchased * p.purchasePrice,
+              0
+            );
+            const billPaid = 40000;
+            const billDate = new Date();
+            billDate.setDate(billDate.getDate() - 7);
+            const [bill2] = await tx
+              .insert(purchases)
+              .values({
+                billNo: "DEMO-BILL-002",
+                supplierId: supplier.id,
+                total: billTotal.toFixed(2),
+                discount: "0.00",
+                paid: billPaid.toFixed(2),
+                paymentMethod: "Cash",
+                status: "partial",
+                notes: "Demo restock",
+                createdBy: ctx.user.id,
+                createdAt: billDate,
+              })
+              .$returningId();
+            await tx.insert(purchaseItems).values(
+              restocked.map(p => ({
+                purchaseId: bill2.id,
+                productId: productIds.get(p.sku)!,
+                quantity: p.purchased,
+                unitCost: p.purchasePrice.toFixed(2),
+                lineTotal: (p.purchased * p.purchasePrice).toFixed(2),
+              }))
+            );
+            await tx.insert(stockTransactions).values(
+              restocked.map(p => ({
+                productId: productIds.get(p.sku)!,
+                transactionType: "purchase" as const,
+                quantity: p.purchased,
+                referenceType: "purchase",
+                referenceId: bill2.id,
+                createdBy: ctx.user.id,
+                createdAt: billDate,
+              }))
+            );
+            await tx.insert(ledgerEntries).values({
+              partyType: "supplier",
+              partyId: supplier.id,
+              referenceType: "purchase",
+              referenceId: bill2.id,
+              debit: "0",
+              credit: (billTotal - billPaid).toFixed(2),
+              description: "DEMO-BILL-002 balance",
+              createdBy: ctx.user.id,
+              createdAt: billDate,
+            });
+            await tx.insert(payments).values({
+              partyType: "supplier",
+              partyId: supplier.id,
+              accountId: account.id,
+              amount: billPaid.toFixed(2),
+              method: "Cash",
+              reference: "DEMO-BILL-002",
+              notes: "Demo supplier payment",
+              createdBy: ctx.user.id,
+              createdAt: billDate,
+            });
+            let cashIn = -billPaid;
+            const customerIds: number[] = [];
+            for (const person of DEMO_EXTRA_CUSTOMERS) {
+              const [created] = await tx
+                .insert(customers)
+                .values({
+                  ...person,
+                  address: "Khulna",
+                  openingBalance: "0.00",
+                  creditLimit: "50000.00",
+                  notes: "Demo customer record",
+                })
+                .$returningId();
+              customerIds.push(created.id);
+            }
+            for (const sample of DEMO_EXTRA_SALES) {
+              const { total, paid } = demoSaleTotals(sample);
+              const when = demoSaleDate(sample);
+              const customerId =
+                sample.customer === null ? null : customerIds[sample.customer];
+              const [sale2] = await tx
+                .insert(sales)
+                .values({
+                  invoiceNo: sample.invoiceNo,
+                  customerId,
+                  subtotal: total.toFixed(2),
+                  discount: "0.00",
+                  total: total.toFixed(2),
+                  paid: paid.toFixed(2),
+                  paymentMethod: "Cash",
+                  status: paid >= total ? "paid" : "partial",
+                  notes: "Demo sale transaction",
+                  createdBy: ctx.user.id,
+                  createdAt: when,
+                })
+                .$returningId();
+              for (const line of sample.lines) {
+                const item = DEMO_EXTRA_PRODUCTS.find(p => p.sku === line.sku)!;
+                const productId = productIds.get(line.sku)!;
+                await tx.insert(saleItems).values({
+                  saleId: sale2.id,
+                  productId,
+                  quantity: line.quantity,
+                  unitPrice: item.sellingPrice.toFixed(2),
+                  unitCost: item.purchasePrice.toFixed(2),
+                  lineTotal: (item.sellingPrice * line.quantity).toFixed(2),
+                });
+                await tx
+                  .update(products)
+                  .set({
+                    stockQty: sql`${products.stockQty} - ${line.quantity}`,
+                  })
+                  .where(eq(products.id, productId));
+                await tx.insert(stockTransactions).values({
+                  productId,
+                  transactionType: "sale",
+                  quantity: -line.quantity,
+                  referenceType: "sale",
+                  referenceId: sale2.id,
+                  createdBy: ctx.user.id,
+                  createdAt: when,
+                });
+              }
+              if (customerId !== null && paid < total)
+                await tx.insert(ledgerEntries).values({
+                  partyType: "customer",
+                  partyId: customerId,
+                  referenceType: "sale",
+                  referenceId: sale2.id,
+                  debit: (total - paid).toFixed(2),
+                  credit: "0.00",
+                  description: `${sample.invoiceNo} balance`,
+                  createdBy: ctx.user.id,
+                  createdAt: when,
+                });
+              await tx.insert(payments).values({
+                partyType: "customer",
+                partyId: customerId,
+                accountId: account.id,
+                amount: paid.toFixed(2),
+                method: "Cash",
+                reference: sample.invoiceNo,
+                notes: "Demo collection",
+                createdBy: ctx.user.id,
+                createdAt: when,
+              });
+              cashIn += paid;
+            }
+            await tx
+              .update(accounts)
+              .set({ balance: sql`${accounts.balance} + ${cashIn}` })
+              .where(eq(accounts.id, account.id));
           }
           await writeAudit(
             ctx.user.id,
