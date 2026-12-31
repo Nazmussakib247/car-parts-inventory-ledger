@@ -3,10 +3,21 @@ import { buildPrintData, canQueueManualReminder } from "./printData";
 
 describe("print and reminder contracts", () => {
   it("keeps live invoice fields and derives due/footer safely", () => {
-    const data = buildPrintData({ invoiceNo: "INV-001", subtotal: 1000, discount: 0, taxRate: 5, taxAmount: 50, total: 1050, paid: 700, items: [{ name: "Filter", quantity: 1, unitPrice: 1000, lineTotal: 1000 }] });
+    const data = buildPrintData({
+      invoiceNo: "INV-001",
+      subtotal: 1000,
+      discount: 0,
+      taxRate: 5,
+      taxAmount: 50,
+      total: 1050,
+      paid: 700,
+      items: [
+        { name: "Filter", quantity: 1, unitPrice: 1000, lineTotal: 1000 },
+      ],
+    });
     expect(data.invoiceNo).toBe("INV-001");
     expect(data.due).toBe(350);
-    expect(data.copyrightFooter).toContain("Nazmus Sakib");
+    expect(data.copyrightFooter).toContain("Thank you for shopping");
     expect(data.customerName).toBe("সাধারণ ক্রেতা");
   });
 

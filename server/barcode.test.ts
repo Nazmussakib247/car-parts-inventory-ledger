@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { barcodeLookupMessage, isScannableBarcode, normalizeBarcode } from "./barcode";
+import {
+  barcodeLookupMessage,
+  isScannableBarcode,
+  normalizeBarcode,
+} from "./barcode";
 
 describe("barcode scanner contract", () => {
   it("removes scanner line breaks and whitespace", () => {
@@ -13,7 +17,9 @@ describe("barcode scanner contract", () => {
   });
 
   it("returns an actionable not-found message for an unmatched scan", () => {
-    expect(barcodeLookupMessage(" 890000000001\r\n", false)).toContain("No product found for barcode 890000000001");
+    expect(barcodeLookupMessage(" 890000000001\r\n", false)).toContain(
+      "No product found for barcode 890000000001"
+    );
     expect(barcodeLookupMessage("890000000001", true)).toBe("");
   });
 });

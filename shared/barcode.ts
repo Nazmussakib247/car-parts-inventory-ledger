@@ -8,5 +8,7 @@ export function isScannableBarcode(value: string) {
 
 export function barcodeLookupMessage(value: string, found: boolean) {
   const barcode = normalizeBarcode(value);
-  return found ? "" : `No product found for barcode ${barcode}. Check the code or search by product name.`;
+  return found
+    ? ""
+    : `No product found for barcode ${barcode}. Check the code or search by product name.`;
 }

@@ -1,5 +1,5 @@
 export function defaultCopyrightFooter(value?: string | null) {
-  return value || "All rights Reserve by Nazmus Sakib";
+  return value || "Thank you for shopping with us.";
 }
 
 export function taxModeLabel(mode: "exclusive" | "inclusive", bangla = false) {

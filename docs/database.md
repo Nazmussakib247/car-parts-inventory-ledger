@@ -55,7 +55,7 @@ erDiagram
 
 ## Migration workflow
 
-Schema changes start in `drizzle/schema.ts`. A migration is generated with Drizzle, reviewed, and applied to the configured MySQL/TiDB database. Application code should not assume that a column exists until the migration has been applied to the target environment.
+Schema changes start in `drizzle/schema.ts`. A migration is generated with `pnpm db:generate`, reviewed, and committed. The server applies pending migrations from `drizzle/` when it starts. Application code should not assume that a column exists until the migration has been applied to the target environment.
 
 ```bash
 pnpm drizzle-kit generate
@@ -63,4 +63,4 @@ pnpm check
 pnpm test
 ```
 
-Never commit connection strings, JWT secrets, OAuth credentials, or `.env` files. The database is the source of truth for business data; generated runtime files and local development logs are intentionally outside the repository.
+Never commit connection strings, JWT secrets, admin passwords, or `.env` files. The database is the source of truth for business data; generated runtime files and local development logs are intentionally outside the repository.

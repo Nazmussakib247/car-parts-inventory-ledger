@@ -4,7 +4,7 @@ import { defaultCopyrightFooter, taxModeLabel } from "../shared/printLabels";
 describe("shared print labels", () => {
   it("keeps the configured footer and safe default", () => {
     expect(defaultCopyrightFooter("Custom footer")).toBe("Custom footer");
-    expect(defaultCopyrightFooter("")).toContain("Nazmus Sakib");
+    expect(defaultCopyrightFooter("")).toContain("Thank you for shopping");
   });
 
   it("labels tax mode for Bengali and thermal output", () => {

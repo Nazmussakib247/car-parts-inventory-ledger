@@ -45,7 +45,7 @@ This makes the operational screens useful for investigation: a customer due can 
 
 ## Authentication and authorization
 
-Manus OAuth establishes the user session. Protected tRPC procedures receive the authenticated user through the server context, and role-aware procedures restrict sensitive operations such as catalog changes, adjustments, returns, cancellations, expenses, and settings updates. The client uses the same role information to avoid presenting navigation that the user cannot operate.
+Users sign in with an email and password (scrypt hashes). The server sets an HttpOnly, SameSite=Lax cookie holding a signed JWT with the user id, and every request reloads the user from the database, so a turned-off account loses access at once. The owner account comes from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; the owner adds staff in Shop settings. An optional read-only `viewer` account (`DEMO_LOGIN=true`) can read every screen while every change is refused in one shared tRPC middleware. Protected tRPC procedures receive the authenticated user through the server context, and role-aware procedures restrict sensitive operations such as catalog changes, adjustments, returns, cancellations, expenses, and settings updates. The client uses the same role information to avoid presenting navigation that the user cannot operate.
 
 ## External messaging boundary
 

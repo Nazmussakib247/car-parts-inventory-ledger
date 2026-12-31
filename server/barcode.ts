@@ -1,1 +1,5 @@
-export { barcodeLookupMessage, isScannableBarcode, normalizeBarcode } from "../shared/barcode";
+export {
+  barcodeLookupMessage,
+  isScannableBarcode,
+  normalizeBarcode,
+} from "../shared/barcode";

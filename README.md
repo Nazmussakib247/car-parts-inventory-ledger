@@ -1,96 +1,71 @@
 # Car Parts Inventory Ledger
 
-A focused operations system for car parts and accessories shops. It brings sales, purchasing, inventory, customer and supplier ledgers, expenses, daily closing, reporting, and branded invoice printing into one workspace instead of scattering them across notebooks and disconnected spreadsheets.
+A full-stack TypeScript system for a car parts shop: point-of-sale with barcode lookup, stock control, purchasing, customer and supplier ledgers, expenses, daily cash closing, reports and printable invoices (A4 and 58/80 mm thermal, Bengali or English).
 
-The interface is designed for the counter team as well as the owner. A salesperson can find a part, scan a barcode, enter a customer by name and phone, collect a partial payment, and issue an invoice without forcing the customer into a pre-registration flow. Behind that simple path, the system keeps stock, payment, due, and ledger records connected.
+![Business overview](./screenshots/01-business-overview.jpg)
 
-## Objective
+**Stack:** React 19 · TypeScript · Vite · Tailwind CSS 4 · tRPC 11 · Express 5 · Drizzle ORM · MySQL 8 · Vitest
 
-The objective is to give a small automotive retailer a dependable operational record for every sale and purchase. The system is intended to reduce stock uncertainty, make customer dues easier to follow, keep supplier payables visible, and give the owner a daily view of cash, digital collections, expenses, profit, and inventory health.
+## Try it
 
-This is a business application rather than a generic dashboard demo. The important design decisions are around traceability, safe posting, role-aware access, and print-ready documents that can still be used at a physical counter.
+Run it locally (below) or deploy your own copy. With `DEMO_LOGIN=true`, the sign-in page shows **Explore the read-only demo**: a visitor account that can open every screen while the server refuses every change. Sample data is loaded on first start.
 
-## What is included
+## What it does
 
-| Area | Coverage |
+| Area | What works |
 |---|---|
-| Sales and POS | One-screen cart, customer name/phone entry, barcode lookup, discount, tax mode, partial payments, dues, returns, cancellations, and invoice preview |
-| Product catalog | SKU, barcode, category, brand, part number, vehicle compatibility, purchase/selling price, minimum stock, rack location, and active/inactive status |
-| Inventory | Current stock, low/out-of-stock warnings, stock valuation, adjustments with reason logging, and product movement history |
-| Purchasing | Supplier selection, receiving, purchase payments, supplier payable, and purchase returns |
-| Accounting | Customer/supplier running ledgers, payment accounts, expenses, cash book, daily closing, refunds, and variance reconciliation |
-| Reporting | Sales, purchases, inventory, ledgers, cash book, expenses, profit, due aging, management summaries, date filters, Print/PDF flow, and Excel workbooks |
-| Documents | Branded A4 invoices, Bengali/English labels, configurable tax, shop logo/details, 58mm and 80mm thermal receipts, and copyright footer |
-| Operations | Five roles, protected procedures, audit logging, dashboard analytics, provider-neutral reminder guidance, and manual WhatsApp/SMS fallback |
+| Sales / POS | Cart with product search and barcode scan, walk-in customer by name and phone (reuses a profile with the same phone), discount, VAT inclusive/exclusive, partial payment, due posted to the customer ledger |
+| Stock | Live stock per product, low/out-of-stock alerts, adjustments with a reason, full movement history |
+| Purchasing | Supplier bills, received stock, supplier payable, purchase returns |
+| Returns and cancels | Partial returns per line; an invoice can't be returned twice; cancelling reverses stock and the customer's due |
+| Money | Payment accounts (cash, bank, mobile, card), expenses, cash book, daily closing with counted-cash variance |
+| Reports | Sales, purchases, expenses, profit, stock, ledgers, due aging; date filters; print/PDF and Excel export |
+| Staff | Owner, manager, sales, storekeeper and accountant roles; the owner adds and turns off accounts |
+| Reminders | Due-reminder templates and history. Messages are copied and sent by hand: no SMS/WhatsApp provider is connected |
 
-## Tech stack
+## Engineering notes
 
-| Layer | Technologies |
+- **Stock can't go negative.** Each sale takes stock with one conditional `UPDATE ... WHERE stockQty >= qty` inside a transaction. A test fires three sales for the last unit at once; exactly one succeeds.
+- **Roles are checked on the server,** in tRPC middleware, not only by hiding menu items. The demo account is refused in the same base procedure every route uses.
+- **Auth:** scrypt password hashes, signed JWT in an HttpOnly SameSite=Lax cookie, users reloaded on every request (a turned-off account is out at once), same response time for unknown email and wrong password, sign-in rate limit.
+- **Hardening:** Helmet with a strict Content Security Policy, 200 kB body limit, server errors never send SQL or stack traces to the browser, spreadsheet export neutralises formula injection.
+- **Migrations** live in `drizzle/` and run automatically on start.
+- **Tests:** 37 unit tests for tax, ledger, aging, closing and print contracts, plus 10 API tests that run against a real MySQL (`pnpm test:db`): sign-in, staff accounts, demo read-only, racing sales, duplicate lines, invoice numbers, returns and cancels.
+
+## Screens
+
+| | |
 |---|---|
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, Recharts |
-| API and server | Express 4, tRPC 11, SuperJSON, Manus OAuth |
-| Data | Drizzle ORM, MySQL/TiDB, SQL migrations |
-| Documents and exports | Browser print templates, SheetJS (`xlsx`), Bengali/English shared label contracts |
-| Quality | Vitest, TypeScript checks, workflow verification, responsive browser review |
+| ![Sales](./screenshots/02-sales-invoice-pos.jpg) | ![Inventory](./screenshots/05-inventory-control.jpg) |
+| ![Customer due](./screenshots/08-customer-due-aging.jpg) | ![Daily closing](./screenshots/09-daily-closing-reconciliation.jpg) |
+| ![Reports](./screenshots/11-reports-analytics.jpg) | ![Settings](./screenshots/12-shop-settings-branding.jpg) |
 
-## Project screenshots
+More in [`screenshots/`](./screenshots), including the sign-in page and the phone layout. They were captured from the running app with headless Chromium, logged in as the demo account.
 
-These frames were captured from the running application at a consistent desktop viewport. They show the main operating surfaces without relying on mock marketing copy.
-
-| Screen | Preview |
-|---|---|
-| Business overview | [01-business-overview.png](./screenshots/01-business-overview.png) |
-| Sales invoice and POS | [02-sales-invoice-pos.png](./screenshots/02-sales-invoice-pos.png) |
-| Barcode quick sale | [03-barcode-quick-sale.png](./screenshots/03-barcode-quick-sale.png) |
-| Purchasing and receiving | [04-purchasing-stock-receiving.png](./screenshots/04-purchasing-stock-receiving.png) |
-| Inventory control | [05-inventory-control.png](./screenshots/05-inventory-control.png) |
-| Products catalog | [06-products-catalog.png](./screenshots/06-products-catalog.png) |
-| Customer directory | [07-customer-directory.png](./screenshots/07-customer-directory.png) |
-| Customer due aging | [08-customer-due-aging.png](./screenshots/08-customer-due-aging.png) |
-| Daily closing | [09-daily-closing-reconciliation.png](./screenshots/09-daily-closing-reconciliation.png) |
-| Ledger accounts | [10-ledger-accounts.png](./screenshots/10-ledger-accounts.png) |
-| Reports and analytics | [11-reports-analytics.png](./screenshots/11-reports-analytics.png) |
-| Shop settings and branding | [12-shop-settings-branding.png](./screenshots/12-shop-settings-branding.png) |
-
-## Project structure
-
-```text
-client/       React screens, layout, print templates, hooks, and UI components
-server/       tRPC routers, database access, business rules, auth, and tests
-shared/       Types, labels, calculation contracts, barcode and export helpers
-drizzle/      Database schema, relations, migrations, and snapshots
-docs/         Operational and integration documentation
-screenshots/  Curated application screenshots used in this README
-```
-
-The main screen composition lives in `client/src/pages/Home.tsx`, the navigation shell is in `client/src/components/DashboardLayout.tsx`, the server contract is defined in `server/routers.ts`, and persistence/query logic is concentrated in `server/db.ts`.
-
-## Application architecture
-
-The application follows a typed client-to-server path. React screens call tRPC procedures; procedures apply role and input checks before calling database helpers; business helpers calculate tax, payments, balances, aging, and reconciliation; Drizzle persists the result in MySQL/TiDB. Shared contracts keep print labels, exports, barcode behavior, and status rules consistent between the UI and server.
+## Architecture
 
 ```mermaid
 flowchart LR
-    User[Shop owner or staff] --> UI[React + Tailwind workspace]
-    UI --> Layout[DashboardLayout and route shell]
-    UI --> POS[POS, inventory, reports, settings screens]
-    POS --> TRPC[tRPC client]
-    TRPC --> Router[Protected tRPC routers]
-    Router --> Auth[Manus OAuth and role checks]
-    Router --> Rules[Business rules\ntax, payment, stock, ledger, aging]
-    Router --> DBHelpers[Database helpers]
-    DBHelpers --> Drizzle[Drizzle ORM]
-    Drizzle --> DB[(MySQL / TiDB)]
-    Rules --> Print[Invoice and receipt contracts]
-    Rules --> Export[SheetJS workbook exports]
-    Print --> BrowserPrint[Browser print / PDF flow]
+    User[Owner or staff] --> UI[React + Tailwind]
+    UI --> TRPC[tRPC client]
+    TRPC --> Router[tRPC routers]
+    Router --> Auth[Session cookie + role checks]
+    Router --> Rules[Business rules: tax, payments, stock, ledger, aging]
+    Rules --> Drizzle[Drizzle ORM]
+    Drizzle --> DB[(MySQL 8)]
+    UI --> Print[Invoice / receipt print]
+    UI --> Export[Excel export]
 ```
 
-More detail is available in [`docs/architecture.md`](./docs/architecture.md).
+```text
+client/       React screens, layout, print templates
+server/       tRPC routers, auth, business rules, tests (server/integration = MySQL tests)
+shared/       Types, labels, calculation contracts, barcode and export helpers
+drizzle/      Schema and SQL migrations
+docs/         Architecture, database, operations and reminder notes
+```
 
-## Database model
-
-The core data model separates master data from posted business documents and their accounting effects. A sale or purchase is not treated as a single number: it has line items, stock movements, payment records, and ledger entries that can be traced back through references.
+### Data model
 
 ```mermaid
 erDiagram
@@ -130,36 +105,49 @@ erDiagram
     DAILY_CLOSING_LINES { bigint id bigint closingId bigint accountId decimal expectedAmount decimal countedAmount }
 ```
 
-The database view is also documented separately in [`docs/database.md`](./docs/database.md).
+## Run locally
 
-## Outcome
-
-The result is a practical ledger and inventory workspace for a physical auto-parts shop. It supports the complete operational loop from catalog setup to sale, payment, stock movement, customer due, invoice printing, reporting, and daily reconciliation. The application has been checked with TypeScript validation, Vitest workflows, seeded persistence verification, and desktop/mobile route review.
-
-The system intentionally keeps WhatsApp and SMS delivery provider-neutral. It records consent and reminder history and gives staff a manual copy/fallback flow instead of coupling the core ledger to one external messaging vendor.
-
-## Local development
+Needs Node 20.19+ and MySQL 8 (for example `docker run -d -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=carparts mysql:8.4`).
 
 ```bash
+cp .env.example .env      # set DATABASE_URL, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
 pnpm install
-pnpm dev
+pnpm dev                  # http://localhost:3000
 ```
 
-Useful checks:
+The owner account is created from `ADMIN_EMAIL` / `ADMIN_PASSWORD` on start. There is no default password. Sign in, then add staff under **Shop settings → Staff accounts**.
 
 ```bash
-pnpm check
-pnpm test
-pnpm build
+pnpm check      # TypeScript
+pnpm test       # unit tests
+TEST_DATABASE_URL="mysql://root:root@127.0.0.1:3306/carparts_test?allowPublicKeyRetrieval=true" pnpm test:db
+pnpm build && pnpm start
 ```
 
-Configure the required environment variables through the runtime or deployment environment. Do not commit `.env` files, tokens, database credentials, or generated runtime artifacts.
+`pnpm test:db` drops and recreates the database it is given, so point it at a test database only.
+
+## Deploy for free
+
+1. Create a free MySQL database, for example **TiDB Cloud Serverless** (MySQL-compatible). Copy its connection string and add `?ssl={"rejectUnauthorized":true}` at the end.
+2. On **Render**, choose *New → Blueprint* and pick this repository. `render.yaml` creates one free web service.
+3. Fill in `DATABASE_URL`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters). `JWT_SECRET` is generated for you.
+4. Keep `DEMO_LOGIN=true` only while the database holds sample data. Turn it off before entering a real shop's data.
+
+Render's free service sleeps after 15 minutes without visits, so the first request after that takes about a minute.
+
+## Environment variables
+
+| Name | Purpose |
+|---|---|
+| `DATABASE_URL` | MySQL connection string |
+| `JWT_SECRET` | Signs session cookies (32+ characters in production) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Owner account created on start |
+| `RESET_ADMIN_PASSWORD` | `true` once, to replace the owner's password with `ADMIN_PASSWORD` |
+| `DEMO_LOGIN` | `true` shows the read-only demo button and loads sample data into an empty database |
+| `TRUST_PROXY` | `true` behind Render or another proxy, so rate limits see real client IPs |
 
 ## Author
 
-Built and maintained by **Nazmus Sakib**.
+Built by **Nazmus Sakib** · [GitHub](https://github.com/Nazmussakib247) · [LinkedIn](https://www.linkedin.com/in/nazmussakib247/)
 
-- [GitHub](https://github.com/Nazmussakib247)
-- [LinkedIn](https://www.linkedin.com/in/nazmussakib247/)
-
-_All rights Reserve by Nazmus Sakib._
+Licensed under MIT.
