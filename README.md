@@ -154,4 +154,6 @@ Render's free service sleeps after 15 minutes without visits, so the first reque
 
 Built by **Nazmus Sakib** · [GitHub](https://github.com/Nazmussakib247) · [LinkedIn](https://www.linkedin.com/in/nazmussakib247/)
 
-Licensed under MIT.
+## License
+
+Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Personal, learning, research and other noncommercial use is free. Commercial use needs written permission from Nazmus Sakib.
